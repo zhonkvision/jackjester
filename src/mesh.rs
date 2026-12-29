@@ -515,7 +515,8 @@ impl Mesh {
             let va = new_verts[ra as usize];
             let vb = new_verts[rb as usize];
             let vc = new_verts[rc as usize];
-            if (vb - va).cross(vc - va).len_sq() > 1e-22 {
+            // Keep every face that can still define a CSG plane after welding.
+            if (vb - va).cross(vc - va).try_normalize().is_some() {
                 new_tris.push([ra, rb, rc]);
             }
         }

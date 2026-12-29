@@ -374,38 +374,33 @@ fn drop_needle_tris(mesh: &mut Mesh, min_height: f64) {
 
 /// Remove duplicate triangles and oppositely-wound zero-volume canceling pairs.
 fn remove_duplicate_and_canceling_tris(mesh: &mut Mesh) {
-    let mut canonical: HashMap<[u32; 3], Vec<[u32; 3]>> = HashMap::new();
-    for &t in &mesh.tris {
-        let mut k = t;
-        k.sort_unstable();
-        canonical.entry(k).or_default().push(t);
-    }
-    let mut out = Vec::with_capacity(mesh.tris.len());
-    for (_, list) in canonical {
-        if list.len() == 1 {
-            out.push(list[0]);
+    // Keep first-seen order. The next BSP build samples triangles by index,
+    // so emitting them in hash table order changes subsequent cuts.
+    let mut counts = HashMap::with_capacity(mesh.tris.len());
+    for &tri in &mesh.tris {
+        let mut key = tri;
+        key.sort_unstable();
+        let (first, count) = counts.entry(key).or_insert((tri, 0isize));
+        let [a, b, c] = *first;
+        if tri == *first || tri == [b, c, a] || tri == [c, a, b] {
+            *count += 1;
         } else {
-            // Keep net orientation count (canceling pairs drop out; identical duplicates deduplicate)
-            let ref_t = list[0];
-            let mut pos = 0isize;
-            let same_dir = |a: [u32; 3], b: [u32; 3]| -> bool {
-                a == b || a == [b[1], b[2], b[0]] || a == [b[2], b[0], b[1]]
-            };
-            for &t in &list {
-                if same_dir(t, ref_t) {
-                    pos += 1;
-                } else {
-                    pos -= 1;
-                }
-            }
-            if pos > 0 {
-                out.push(ref_t);
-            } else if pos < 0 {
-                out.push([ref_t[0], ref_t[2], ref_t[1]]);
-            }
+            *count -= 1;
         }
     }
-    mesh.tris = out;
+    mesh.tris.retain_mut(|tri| {
+        let mut key = *tri;
+        key.sort_unstable();
+        match counts.remove(&key) {
+            Some((_, count)) if count != 0 => {
+                if count < 0 {
+                    tri.swap(1, 2);
+                }
+                true
+            }
+            _ => false,
+        }
+    });
 }
 
 /// Split triangles that have T-junctions (mesh vertices lying along an unmatched boundary edge).
@@ -439,8 +434,9 @@ fn resolve_t_junctions(mesh: &mut Mesh) {
 
         let mut changed = false;
         let mut next_tris = Vec::with_capacity(mesh.tris.len());
-        let eps = 5e-6;
-        let eps_sq = eps * eps;
+        // Match the BSP classification tolerance. A wider search can pull a
+        // nearby vertex off a different edge into a cut and create a fold.
+        let eps_sq = PLANE_EPS * PLANE_EPS;
 
         for &tri in &mesh.tris {
             let mut split_done = false;
@@ -481,7 +477,7 @@ fn resolve_t_junctions(mesh: &mut Mesh) {
                     }
                 }
                 if !splits.is_empty() {
-                    splits.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+                    splits.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
                     let mut prev = u;
                     for &(_, w) in &splits {
                         next_tris.push([prev, w, opp]);
@@ -612,4 +608,20 @@ pub fn csg_intersect(a: &Mesh, b: &Mesh) -> Mesh {
     let mut res = nb_inv.clip_polygons(a_near, true);
     res.extend(na_inv.clip_polygons(b_near, false));
     polys_to_mesh(res)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn duplicate_faces_keep_first_seen_order_and_net_winding() {
+        let mut mesh = Mesh::empty();
+        mesh.tris = vec![
+            [3, 4, 5], [0, 1, 2], [6, 7, 8], [9, 10, 11],
+            [4, 5, 3], [2, 1, 0], [8, 7, 6], [7, 6, 8],
+        ];
+        remove_duplicate_and_canceling_tris(&mut mesh);
+        assert_eq!(mesh.tris, vec![[3, 4, 5], [6, 8, 7], [9, 10, 11]]);
+    }
 }

@@ -191,14 +191,24 @@ Add JackJester to **Claude Desktop**, **Cursor**, or **Antigravity** MCP setting
 }
 ```
 
-*(MCP tool names retain the `bobby_*` prefix for compatibility: `bobby_spec`, `bobby_check`, `bobby_cameras`, `bobby_render`, `bobby_render_video`, `bobby_export`, `bobby_animate`, `bobby_measure`, `bobby_preset`, `bobby_fx`, `bobby_gears`, `bobby_precision_rotation`, `bobby_variations`, `bobby_trifx`.)*
+The server keeps the `bobby_*` prefix for compatibility. Use `tools/list` to discover the tools and their input schemas in your build.
+
+| Task | MCP tools |
+| --- | --- |
+| Read the scene syntax, validate geometry and inspect dimensions | `bobby_spec`, `bobby_check`, `bobby_autofix`, `bobby_measure` |
+| Build geometry | `bobby_geometry_architect`, `bobby_parametric_geometry`, `bobby_image_to_3d`, `bobby_hallucinate` |
+| Manage presets, materials and effects | `bobby_presets`, `bobby_dynamic_material`, `bobby_fx`, `bobby_trifx` |
+| Control motion | `bobby_rotation_variations`, `bobby_precision_rotation`, `bobby_gears` |
+| List cameras and compare views | `bobby_cameras`, `bobby_compare_views` |
+| Render and export | `bobby_render`, `bobby_render_video`, `bobby_animate`, `bobby_export` |
 
 ### Local HTTP API (`bobby serve --port 8080`)
-- `GET  /api/state` · `GET /api/version` · `GET /api/spec`
+- `GET /api/state` · `GET /api/version` · `GET /spec`
 - `POST /check` — validate watertightness, gaps, normals, overlaps, floating parts
 - `POST /render` — render stills in `pathtrace`, `shader`, `wireframe`, or `xray` mode (supports `camera_view`, `style`, `fx_stack`, `beat_pulse`, `transparent`)
 - `POST /export` — export `.glb`, `.stl`, `.obj`, `.3mf`, `.ply`, `.usda`, `.usdz`
-- `POST /api/jobs` — enqueue, pause, resume, retry, or inspect background video render jobs
+- `POST /api/jobs` — enqueue, pause, resume, retry or cancel background video render jobs
+- `GET /api/jobs` — list jobs or inspect one with `?id=<job-id>`
 - `POST /api/image_to_3d/*` — extract contours/holes and extrude 2D artwork into editable 3D meshes
 
 ---
@@ -206,7 +216,7 @@ Add JackJester to **Claude Desktop**, **Cursor**, or **Antigravity** MCP setting
 ## 6. Running Tests & Project Structure
 
 ```bash
-# Run the full unit test suite (26 tests covering geometry, CSG, DXV3 Alpha,
+# Run the full unit test suite (covering geometry, CSG, DXV3 Alpha,
 # seamless loops, BPM & cloner beat pulse, Img→3D holes, cameras, and X-Ray)
 DEVELOPER_DIR=/Library/Developer/CommandLineTools make test
 ```

@@ -1539,6 +1539,36 @@ mod tests {
     }
 
     #[test]
+    fn bracket_cuts_are_watertight_and_repeatable() {
+        let src = include_str!("../examples/mechanical_part.bobby");
+        // Finer bolt holes also exercise tiny, valid faces near the cutting planes.
+        let finer = src.replace("segs=24", "segs=48");
+        for script in [src, finer.as_str()] {
+            let scene = eval_script_at(script, None, 0.0, 0, 0.0).unwrap();
+            let report = check_scene(&scene);
+            let bracket = report.parts.iter().find(|p| p.name == "bracket").unwrap();
+            assert!(bracket.is_watertight, "{}", report.format_human());
+            assert_eq!(bracket.degenerate_triangles, 0);
+            // Keep the bore and bolt holes, not just a closed exterior.
+            assert!((bracket.signed_volume * 1e6 - 337.1).abs() < 0.1);
+            let repeat = eval_script_at(script, None, 0.0, 0, 0.0).unwrap();
+            assert!(encode_stl(&scene, 1000.0) == encode_stl(&repeat, 1000.0));
+        }
+    }
+
+    #[test]
+    fn validator_distinguishes_small_faces_from_collinear_faces() {
+        use crate::math::Vec3;
+        let mut scene = eval_script_at("part sheet = plane(1, 1)", None, 0.0, 0, 0.0).unwrap();
+        let mesh = &mut scene.parts[0].mesh;
+        mesh.verts = vec![Vec3::ZERO, Vec3::X * 5e-6, Vec3::Y * 5e-6, Vec3::X * 10e-6];
+        mesh.tris = vec![[0, 1, 2], [0, 1, 3]];
+        assert_eq!(check_scene(&scene).parts[0].degenerate_triangles, 1);
+        scene.parts[0].mesh.weld(5e-7);
+        assert_eq!(scene.parts[0].mesh.tris, vec![[0, 1, 2]]);
+    }
+
+    #[test]
     fn validator_catches_open_mesh_near_touch_and_floating() {
         let src = r#"
             part open_box = mesh(

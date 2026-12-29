@@ -316,7 +316,9 @@ fn inspect_part(part: &Part, diagnostics: &mut Vec<Diagnostic>) -> PartReport {
         let va = mesh.verts[a as usize];
         let vb = mesh.verts[b as usize];
         let vc = mesh.verts[c as usize];
-        if (vb - va).cross(vc - va).len_sq() < 1e-18 {
+        // Use the same normal test as CSG planes and welding. A small cut
+        // can leave valid faces with much less area than the surrounding ones.
+        if (vb - va).cross(vc - va).try_normalize().is_none() {
             degenerate_triangles += 1;
         }
         for (u, v) in [(a, b), (b, c), (c, a)] {
